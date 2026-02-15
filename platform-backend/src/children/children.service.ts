@@ -1,15 +1,22 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Child } from './child.entity.js';
 import { CreateChildDto } from './dto/create-child.dto.js';
 import { UpdateChildDto } from './dto/update-child.dto.js';
+import { AdoptionRequest } from '../adoption-requests/adoption-request.entity.js';
 
 @Injectable()
 export class ChildrenService {
   constructor(
     @InjectRepository(Child)
     private readonly childRepo: Repository<Child>,
+    @InjectRepository(AdoptionRequest)
+    private readonly adoptionRequestRepo: Repository<AdoptionRequest>,
   ) {}
 
   findAll(): Promise<Child[]> {
@@ -35,6 +42,17 @@ export class ChildrenService {
 
   async remove(id: string): Promise<void> {
     const child = await this.findOne(id);
+
+    const requestCount = await this.adoptionRequestRepo.count({
+      where: { child_id: id },
+    });
+
+    if (requestCount > 0) {
+      throw new ConflictException(
+        'Cannot delete this child because they have existing adoption requests. Remove the adoption requests first.',
+      );
+    }
+
     await this.childRepo.remove(child);
   }
 }
